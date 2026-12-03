@@ -1174,7 +1174,11 @@ begin
       LProtocol := THorseRequest(FResponse.Request).RawWebRequest.ProtocolVersion;
   end;
 
+  { Chunked transfer-coding exists only in HTTP/1.1. HTTP/2 and HTTP/3 frame
+    the body themselves and forbid Transfer-Encoding (RFC 9113 s8.2.2,
+    RFC 9114 s4.2), so neither may be given a chunked writer. }
   FUseChunked := (not SameText(LProtocol, 'HTTP/2')) and
+                 (not SameText(LProtocol, 'HTTP/3')) and
                  (not SameText(LContentType, 'text/event-stream'));
 end;
 
