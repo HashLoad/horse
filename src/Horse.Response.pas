@@ -1178,8 +1178,7 @@ begin
     the body themselves and forbid Transfer-Encoding (RFC 9113 s8.2.2,
     RFC 9114 s4.2), so neither may be given a chunked writer. }
   FUseChunked := (not SameText(LProtocol, 'HTTP/2')) and
-                 (not SameText(LProtocol, 'HTTP/3')) and
-                 (not SameText(LContentType, 'text/event-stream'));
+                 (not SameText(LProtocol, 'HTTP/3'));
 end;
 
 procedure THorseStreamWriterBase.SendHeaders;
@@ -1303,10 +1302,14 @@ begin
       TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.ResponseText := 'OK';
       TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.ContentType := FResponse.RawWebResponse.ContentType;
       
-      // Evita o HTML default de 39 bytes do Indy no final do request
-      TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.ContentStream := TMemoryStream.Create;
-      TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.FreeContentStream := True;
-      TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.ContentLength := 0;
+      { For streaming (FUseChunked = True), tell Indy's WriteHeader that this
+        is chunked transfer so it skips Content-Length auto-calculation.
+        Content-Length: 0 would cause curl to stop reading before any events
+        arrive. FSent := True (below) prevents Indy from writing its own body
+        after the route handler returns, so no empty-TMemoryStream bypass is
+        needed. }
+      if FUseChunked then
+        TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.TransferEncoding := 'chunked';
 
       TIdHTTPAppResponseFriend(FResponse.RawWebResponse).MoveCookiesAndCustomHeaders;
       TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.WriteHeader;
