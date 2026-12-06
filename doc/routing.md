@@ -141,9 +141,9 @@ type
 
 ## Pattern matching rules
 
-- **Case-sensitive** path matching: `/Users` and `/users` are different routes.
+- **Case-insensitive by default** — `THorse.CaseSensitive` is `False` since v3.3.0: `/Users` and `/users` match the same route. Set `THorse.CaseSensitive := True` to treat them as separate routes.
 - **No trailing slash normalisation**: `/users` and `/users/` are different routes. Decide your project convention and stick to it.
-- **First-registered wins for identical patterns** — registering `/users/:id` twice is a duplicate; the second registration emits a runtime error in recent Horse versions (`Duplicate route detected: [GET] /users/:id`).
+- **First-registered wins for identical patterns** — registering `/users/:id` twice under the same method is an error (`Duplicate route detected: [GET] /users/:id`). In case-insensitive mode, `/users/:id` and `/Users/:id` resolve to the same route and the first registration wins silently — no error is raised.
 - **Parameter segments cannot have multiple colons** — `/users/:id:name` is invalid; use two segments instead (`/users/:id/:name`).
 
 ## Sub-resources
