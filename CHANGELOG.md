@@ -3,33 +3,21 @@
 Fork-local changes not yet merged into [HashLoad/horse](https://github.com/HashLoad/horse),
 or merged but not yet released in a tagged version.
 
-## Pending upstream PR
+## Pending upstream PRs
 
-### fix: SSE on Indy — set Transfer-Encoding: chunked to prevent Content-Length: 0
-
-**Commit:** `1643415` · **Upstream PR:** [HashLoad/horse#642](https://github.com/HashLoad/horse/pull/642) (OPEN)  
-**File:** `src/Horse.Response.pas`
-
-`THorseWebBrokerStreamWriter.SendRawHeaders` was setting `ContentLength := 0` on the
-Indy `ResponseInfo` before calling `WriteHeader`. Indy emits `Content-Length: 0` for any
-explicitly-set zero value, so HTTP clients (curl, browsers, `EventSource`) read exactly
-0 bytes and close the connection before any SSE events arrive.
-
-Two cooperating changes:
-
-1. Remove `text/event-stream` from the `FUseChunked` exclusion — SSE on HTTP/1.1 must
-   use chunked transfer so each event is flushed incrementally.
-2. In `SendRawHeaders` (Indy path), replace the `ContentLength := 0` block with
-   `FResponseInfo.TransferEncoding := 'chunked'` when `FUseChunked` is true. Indy's
-   `WriteHeader` skips `Content-Length` auto-calculation when `TransferEncoding ≠ ''`.
-
-Validated: [horse-sse](https://github.com/freitasjca/horse-sse) Indy live-curl gate —
-4 `data:` lines in 2 s, Delphi 12 Win64 (2026-12-05).
-CrossSocket, nghttp2, mORMot, and fphttpserver are unaffected.
+_None — all changes have been merged as of 2026-12-07._
 
 ---
 
 ## Merged upstream — unreleased (on master, not yet tagged)
+
+### fix(router): folding-only duplicate routes no longer raise in case-insensitive mode
+
+**Upstream PR:** [HashLoad/horse#643](https://github.com/HashLoad/horse/pull/643) · merged 2026-12-07 · closes [#628](https://github.com/HashLoad/horse/issues/628)
+
+### fix: SSE on Indy — set Transfer-Encoding: chunked to prevent Content-Length: 0
+
+**Upstream PR:** [HashLoad/horse#642](https://github.com/HashLoad/horse/pull/642) · merged 2026-12-07
 
 ### fix: never select chunked framing for an HTTP/3 request
 
