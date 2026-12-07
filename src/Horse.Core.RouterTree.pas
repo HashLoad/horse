@@ -55,6 +55,7 @@ type
     FCallBack: TDictionary<TMethodType, TArray<THorseCallback>>;
     {$ENDIF}
     FHandlerMethods: TList<TMethodType>;
+    FHandlerFullPaths: TDictionary<TMethodType, string>;
     FRoute: TObjectDictionary<string, THorseRouterTree>;
     procedure AddTag(const ATag: string);
     procedure RegisterInternal(const AHTTPType: TMethodType; var APath: TQueue<string>; const ACallback: THorseCallback; const AFullPath: string; const AIsMiddleware: Boolean = False);
@@ -368,6 +369,7 @@ begin
   FRoute := TObjectDictionary<string, THorseRouterTree>.Create([doOwnsValues]);
   FRegexedKeys := TList<string>.Create;
   FHandlerMethods := TList<TMethodType>.Create;
+  FHandlerFullPaths := TDictionary<TMethodType, string>.Create;
   FPrefix := '';
   FIsRouterRegex := False;
 end;
@@ -388,6 +390,7 @@ begin
   FRegexedKeys.Free;
   FHandlerMethods.Clear;
   FHandlerMethods.Free;
+  FHandlerFullPaths.Free;
   inherited;
 end;
 
@@ -802,8 +805,12 @@ begin
   if APath.Count = 0 then
   begin
     if (not AIsMiddleware) and (FHandlerMethods.IndexOf(AHTTPType) >= 0) then
-      raise Exception.Create(Format('Duplicate route detected: [%s] %s',
-        [AHTTPType.ToString.ToUpper, AFullPath]));
+    begin
+      if FHandlerFullPaths[AHTTPType] = AFullPath then
+        raise Exception.Create(Format('Duplicate route detected: [%s] %s',
+          [AHTTPType.ToString.ToUpper, AFullPath]));
+      Exit;
+    end;
 
     {$IF DEFINED(FPC)}
     if not FCallBack.TryGetValue(AHTTPType, LCallbacks) then
@@ -823,7 +830,10 @@ begin
     {$ENDIF}
 
     if not AIsMiddleware then
+    begin
       FHandlerMethods.Add(AHTTPType);
+      FHandlerFullPaths.Add(AHTTPType, AFullPath);
+    end;
     FFullPath := '/' + AFullPath.Trim(['/']);
   end;
 

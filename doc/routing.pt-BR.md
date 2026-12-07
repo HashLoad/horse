@@ -141,9 +141,9 @@ type
 
 ## Regras de pattern matching
 
-- **Case-sensitive** no caminho: `/Users` e `/users` são rotas diferentes.
+- **Case-insensitive por padrão** — `THorse.CaseSensitive` é `False` desde a v3.3.0: `/Users` e `/users` correspondem à mesma rota. Defina `THorse.CaseSensitive := True` para tratá-las como rotas separadas.
 - **Sem normalização de barra final**: `/users` e `/users/` são rotas diferentes. Defina a convenção do projeto e mantenha.
-- **Primeiro registro vence em padrões idênticos** — registrar `/users/:id` duas vezes é duplicata; a segunda emite erro em runtime nas versões recentes do Horse (`Duplicate route detected: [GET] /users/:id`).
+- **Primeiro registro vence em padrões idênticos** — registrar `/users/:id` duas vezes com o mesmo método é um erro (`Duplicate route detected: [GET] /users/:id`). No modo case-insensitive, `/users/:id` e `/Users/:id` resolvem para a mesma rota e o primeiro registro vence silenciosamente — nenhum erro é emitido.
 - **Segmentos de parâmetro não aceitam múltiplos dois-pontos** — `/users/:id:name` é inválido; use dois segmentos (`/users/:id/:name`).
 
 ## Sub-recursos
