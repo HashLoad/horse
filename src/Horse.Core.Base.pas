@@ -90,6 +90,14 @@ type
     {$IFNDEF FPC}
     function BasePatch(const APath: string; const ACallback: THorseCallbackResponse): THorseCoreBase; overload; virtual; abstract;
     {$IFEND}
+
+    // Query (issue #634)
+    function BaseQuery(const APath: string; const ACallback: THorseCallback): THorseCoreBase; overload; virtual; abstract;
+    function BaseQuery(const APath: string; const ACallback: THorseCallbackRequestResponse): THorseCoreBase; overload; virtual; abstract;
+    function BaseQuery(const APath: string; const ACallback: THorseCallbackRequest): THorseCoreBase; overload; virtual; abstract;
+    {$IFNDEF FPC}
+    function BaseQuery(const APath: string; const ACallback: THorseCallbackResponse): THorseCoreBase; overload; virtual; abstract;
+    {$IFEND}
   end;
 
 var
