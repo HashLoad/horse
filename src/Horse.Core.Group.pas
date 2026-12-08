@@ -83,6 +83,12 @@ type
     function Delete(const APath: string; const ACallback: THorseCallbackResponse): IHorseCoreGroup<T>; overload;
 {$IFEND}
 {$IFEND}
+    function Query(const APath: string; const ACallback: THorseCallback): IHorseCoreGroup<T>; overload;
+    function Query(const APath: string; const ACallback: THorseCallbackRequestResponse): IHorseCoreGroup<T>; overload;
+    function Query(const APath: string; const ACallback: THorseCallbackRequest): IHorseCoreGroup<T>; overload;
+{$IFNDEF FPC}
+    function Query(const APath: string; const ACallback: THorseCallbackResponse): IHorseCoreGroup<T>; overload;
+{$IFEND}
     function &End: T;
   end;
 
@@ -437,6 +443,32 @@ end;
 function THorseCoreGroup<T>.Delete(const APath: string; const ACallback: THorseCallbackRequestResponse): IHorseCoreGroup<T>;
 begin
   THorseCoreBase(FHorseCore).BaseDelete(NormalizePath(APath), ACallback);
+  Result := Self;
+end;
+{$IFEND}
+
+function THorseCoreGroup<T>.Query(const APath: string; const ACallback: THorseCallback): IHorseCoreGroup<T>;
+begin
+  Result := Self;
+  THorseCoreBase(FHorseCore).BaseQuery(NormalizePath(APath), ACallback);
+end;
+
+function THorseCoreGroup<T>.Query(const APath: string; const ACallback: THorseCallbackRequestResponse): IHorseCoreGroup<T>;
+begin
+  THorseCoreBase(FHorseCore).BaseQuery(NormalizePath(APath), ACallback);
+  Result := Self;
+end;
+
+function THorseCoreGroup<T>.Query(const APath: string; const ACallback: THorseCallbackRequest): IHorseCoreGroup<T>;
+begin
+  THorseCoreBase(FHorseCore).BaseQuery(NormalizePath(APath), ACallback);
+  Result := Self;
+end;
+
+{$IFNDEF FPC}
+function THorseCoreGroup<T>.Query(const APath: string; const ACallback: THorseCallbackResponse): IHorseCoreGroup<T>;
+begin
+  THorseCoreBase(FHorseCore).BaseQuery(NormalizePath(APath), ACallback);
   Result := Self;
 end;
 {$IFEND}

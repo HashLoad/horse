@@ -77,6 +77,12 @@ type
     function Delete(const APath: string; const ACallback: THorseCallbackResponse): IHorseCoreGroup<T>; overload;
 {$IFEND}
 {$IFEND}
+    function Query(const APath: string; const ACallback: THorseCallback): IHorseCoreGroup<T>; overload;
+    function Query(const APath: string; const ACallback: THorseCallbackRequestResponse): IHorseCoreGroup<T>; overload;
+    function Query(const APath: string; const ACallback: THorseCallbackRequest): IHorseCoreGroup<T>; overload;
+{$IFNDEF FPC}
+    function Query(const APath: string; const ACallback: THorseCallbackResponse): IHorseCoreGroup<T>; overload;
+{$IFEND}
     function &End: T;
   end;
 
