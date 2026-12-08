@@ -26,6 +26,14 @@ type
     [Test]
     procedure ValidCookieIsAccepted;
     [Test]
+    procedure SameSiteStrictAddsAttribute;
+    [Test]
+    procedure SameSiteLaxAddsAttribute;
+    [Test]
+    procedure SameSiteNoneAddsAttribute;
+    [Test]
+    procedure SameSiteNotSetEmitsNoAttribute;
+    [Test]
     procedure InvalidNameCarriesItsReason;
     [Test]
     procedure InvalidValueInConstructorCarriesItsReason;
@@ -74,6 +82,60 @@ begin
   LCookie := THorseCookie.Create('session', 'abc123');
   try
     Assert.AreEqual('session=abc123', LCookie.ToHeaderValue);
+  finally
+    LCookie.Free;
+  end;
+end;
+
+procedure TTestHorseCoreCookie.SameSiteStrictAddsAttribute;
+var
+  LCookie: THorseCookie;
+begin
+  LCookie := THorseCookie.Create('s', 'v');
+  try
+    LCookie.SameSite(ssStrict);
+    Assert.AreEqual('s=v; SameSite=Strict', LCookie.ToHeaderValue);
+  finally
+    LCookie.Free;
+  end;
+end;
+
+procedure TTestHorseCoreCookie.SameSiteLaxAddsAttribute;
+var
+  LCookie: THorseCookie;
+begin
+  LCookie := THorseCookie.Create('s', 'v');
+  try
+    LCookie.SameSite(ssLax);
+    Assert.AreEqual('s=v; SameSite=Lax', LCookie.ToHeaderValue);
+  finally
+    LCookie.Free;
+  end;
+end;
+
+procedure TTestHorseCoreCookie.SameSiteNoneAddsAttribute;
+var
+  LCookie: THorseCookie;
+begin
+  LCookie := THorseCookie.Create('s', 'v');
+  try
+    LCookie.SameSite(ssNone);
+    Assert.AreEqual('s=v; SameSite=None', LCookie.ToHeaderValue);
+  finally
+    LCookie.Free;
+  end;
+end;
+
+procedure TTestHorseCoreCookie.SameSiteNotSetEmitsNoAttribute;
+var
+  LCookie: THorseCookie;
+  LHeader: string;
+begin
+  LCookie := THorseCookie.Create('s', 'v');
+  try
+    LHeader := LCookie.ToHeaderValue;
+    Assert.IsFalse(Pos('SameSite', LHeader) > 0,
+      'ssNotSet must not emit a SameSite attribute, got [' + LHeader + ']');
   finally
     LCookie.Free;
   end;
