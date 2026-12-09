@@ -334,6 +334,13 @@ type
     {$IFNDEF FPC}
     function BasePatch(const APath: string; const ACallback: THorseCallbackResponse): THorseCoreBase; overload; override;
     {$ENDIF}
+
+    function BaseQuery(const APath: string; const ACallback: THorseCallback): THorseCoreBase; overload; override;
+    function BaseQuery(const APath: string; const ACallback: THorseCallbackRequestResponse): THorseCoreBase; overload; override;
+    function BaseQuery(const APath: string; const ACallback: THorseCallbackRequest): THorseCoreBase; overload; override;
+    {$IFNDEF FPC}
+    function BaseQuery(const APath: string; const ACallback: THorseCallbackResponse): THorseCoreBase; overload; override;
+    {$ENDIF}
   end;
 
 implementation
@@ -1386,6 +1393,33 @@ end;
 function THorseCore.BasePatch(const APath: string; const ACallback: THorseCallbackResponse): THorseCoreBase;
 begin
   THorseCore.Patch(APath, ACallback);
+  Result := Self;
+end;
+{$ENDIF}
+
+// Query
+function THorseCore.BaseQuery(const APath: string; const ACallback: THorseCallback): THorseCoreBase;
+begin
+  THorseCore.Query(APath, ACallback);
+  Result := Self;
+end;
+
+function THorseCore.BaseQuery(const APath: string; const ACallback: THorseCallbackRequestResponse): THorseCoreBase;
+begin
+  THorseCore.Query(APath, ACallback);
+  Result := Self;
+end;
+
+function THorseCore.BaseQuery(const APath: string; const ACallback: THorseCallbackRequest): THorseCoreBase;
+begin
+  THorseCore.Query(APath, ACallback);
+  Result := Self;
+end;
+
+{$IFNDEF FPC}
+function THorseCore.BaseQuery(const APath: string; const ACallback: THorseCallbackResponse): THorseCoreBase;
+begin
+  THorseCore.Query(APath, ACallback);
   Result := Self;
 end;
 {$ENDIF}
