@@ -506,7 +506,7 @@ begin
     'Connection: Upgrade' + #13#10 +
     'Sec-WebSocket-Accept: ' + LAcceptKey + #13#10#13#10;
     
-  LResponseBytes := TEncoding.ASCII.GetBytes(LHandshakeResponse);
+  LResponseBytes := BytesOf(LHandshakeResponse);
   
   LTransport := THorseWebSocketSocketTransport.Create(FSocket, FClientIP, FServerPort);
   LTransport.Write(LResponseBytes, Length(LResponseBytes));
