@@ -1312,6 +1312,11 @@ begin
         TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.TransferEncoding := 'chunked';
 
       TIdHTTPAppResponseFriend(FResponse.RawWebResponse).MoveCookiesAndCustomHeaders;
+      { SendHeaders added Transfer-Encoding as a custom header, and Indy
+        appends custom headers without removing duplicates: the response
+        would carry Transfer-Encoding twice. The ResponseInfo property is
+        the one Indy acts on. }
+      TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.CustomHeaders.Values['Transfer-Encoding'] := '';
       TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FResponseInfo.WriteHeader;
       TIdHTTPAppResponseFriend(FResponse.RawWebResponse).FSent := True;
       Exit;
