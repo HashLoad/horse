@@ -70,7 +70,11 @@ uses
   Tests.AssertHelper in 'tests\Tests.AssertHelper.pas',
   Tests.CleanupHelper in 'tests\Tests.CleanupHelper.pas',
   Tests.Horse.Core.RouterTree in 'tests\Tests.Horse.Core.RouterTree.pas',
+  {$IFNDEF FPC}
   Tests.Horse.Core.Group in 'tests\Tests.Horse.Core.Group.pas',
+  {$ELSE}
+  Tests.Horse.Core.Group.FPC in 'tests\Tests.Horse.Core.Group.FPC.pas',
+  {$ENDIF}
   {$IFNDEF FPC}
   Tests.Horse.Core.Router.Radix in 'tests\Tests.Horse.Core.Router.Radix.pas',
   {$ELSE}
@@ -102,6 +106,9 @@ uses
   Tests.Integration.Streaming in 'tests\Tests.Integration.Streaming.pas',
   Tests.Horse.Provider.RawAdapters in 'tests\Tests.Horse.Provider.RawAdapters.pas',
   Tests.Horse.Provider.MaxConnections in 'tests\Tests.Horse.Provider.MaxConnections.pas',
+  {$IFDEF MSWINDOWS}
+  Tests.Horse.Provider.HttpSys.UrlPrefix in 'tests\Tests.Horse.Provider.HttpSys.UrlPrefix.pas',
+  {$ENDIF}
   {$IFDEF HORSE_PROVIDER_IOCP}
   Tests.Horse.Provider.IOCP in 'tests\Tests.Horse.Provider.IOCP.pas',
   {$ENDIF}
