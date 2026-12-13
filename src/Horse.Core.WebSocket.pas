@@ -196,31 +196,30 @@ const
   WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 var
   LConcat: string;
-  LInputBytes: TBytes;
-  LHashBytes: TBytes;
   {$IF DEFINED(FPC)}
-    LSHA1Ctx: TSHA1Context;
     LDigest: TSHA1Digest;
+    LDigestBytes: AnsiString;
   {$ELSE}
+    LInputBytes: TBytes;
+    LHashBytes: TBytes;
     {$IF CompilerVersion < 29.0}
       LSHA1: TIdHashSHA1;
     {$ENDIF}
   {$ENDIF}
 begin
   LConcat := AClientKey + WS_GUID;
-  LInputBytes := TEncoding.UTF8.GetBytes(LConcat);
 
   {$IF DEFINED(FPC)}
-    SHA1Init(LSHA1Ctx);
-    if Length(LInputBytes) > 0 then
-      SHA1Update(LSHA1Ctx, LInputBytes[0], Length(LInputBytes));
-    SHA1Final(LSHA1Ctx, LDigest);
-    SetLength(LHashBytes, 20);
-    Move(LDigest, LHashBytes[0], 20);
-    Result := EncodeStringBase64(TEncoding.ASCII.GetString(LHashBytes));
+    LDigest := SHA1String(LConcat);
+    // The digest is binary and goes to the encoder byte for byte: decoded as
+    // ASCII text, every byte above 127 turns into '?' once a widestring
+    // manager such as cwstring is installed.
+    SetString(LDigestBytes, PAnsiChar(@LDigest[0]), SizeOf(LDigest));
+    Result := EncodeStringBase64(LDigestBytes);
     // FPC base64 encoding returns with CRLF suffix sometimes, strip it
     Result := ReplaceStr(ReplaceStr(Result, #13, ''), #10, '');
   {$ELSE}
+    LInputBytes := TEncoding.UTF8.GetBytes(LConcat);
     {$IF CompilerVersion >= 29.0}
       LHashBytes := THashSHA1.GetHashBytes(LConcat);
       Result := TNetEncoding.Base64.EncodeBytesToString(LHashBytes);
