@@ -332,6 +332,13 @@ type
 
   THorseProvider = class(THorseProviderEpoll);
 
+  { Framing helpers, exposed for the FPC regression tests
+    (tests/fpc-epoll-framing). FastFindHeaderEndAndContentLength anchors
+    Content-Length at the start of a header line and rejects duplicate or
+    malformed values (GHSA-q998-mg6f-xv5w). }
+  function FastFindHeaderEndAndContentLength(const ABuffer: TBytes; ABytesReceived: Integer; out ABodyOffset: Integer; out AContentLength: Int64; out AInvalid: Boolean): Boolean;
+  function FastIsChunked(const ABuffer: TBytes; ABodyOffset: Integer): Boolean;
+
 {$ENDIF}
 
 implementation
@@ -341,16 +348,31 @@ implementation
 uses
   Horse.Core.MemoryBufferPool;
 
-function FastFindHeaderEndAndContentLength(const ABuffer: TBytes; ABytesReceived: Integer; out ABodyOffset: Integer; out AContentLength: Int64): Boolean;
+{ GHSA-q998-mg6f-xv5w (CWE-444): the framing scan used to match the literal
+  string 'content-length' anywhere in the raw header bytes, so a
+  'content-length:5' in the request line (URL/query) or inside another
+  header's value was taken as the body size, and duplicate or malformed
+  values were silently accepted (first match won, non-digits ignored).
+  The match is now anchored at the start of a header line (right after a
+  CRLF), the name must be followed by ':', the value must be digits only
+  (a single value; duplicates are rejected) and must fit in an Int64.
+  When the headers are complete but the framing is invalid, Result is
+  False and AInvalid is True, so the caller closes the connection instead
+  of waiting for more bytes. When the headers are still incomplete,
+  Result is False and AInvalid is False. }
+function FastFindHeaderEndAndContentLength(const ABuffer: TBytes; ABytesReceived: Integer; out ABodyOffset: Integer; out AContentLength: Int64; out AInvalid: Boolean): Boolean;
 var
   I, J: Integer;
   B: Byte;
   LFound: Boolean;
+  LFoundCL: Boolean;
   LVal: Int64;
+  LDigit: Integer;
 begin
   Result := False;
   ABodyOffset := -1;
   AContentLength := 0;
+  AInvalid := False;
   if ABytesReceived < 4 then
     Exit;
   I := 0;
@@ -368,37 +390,80 @@ begin
   if not LFound then
     Exit;
 
+  LFoundCL := False;
   I := 0;
   while I <= ABodyOffset - 18 do
   begin
     B := ABuffer[I];
     if (B = 99) or (B = 67) then
     begin
-      if ((ABuffer[I + 1] = 111) or (ABuffer[I + 1] = 79)) and 
-         ((ABuffer[I + 2] = 110) or (ABuffer[I + 2] = 78)) and 
-         ((ABuffer[I + 3] = 116) or (ABuffer[I + 3] = 84)) and 
-         ((ABuffer[I + 4] = 101) or (ABuffer[I + 4] = 69)) and 
-         ((ABuffer[I + 5] = 110) or (ABuffer[I + 5] = 78)) and 
-         ((ABuffer[I + 6] = 116) or (ABuffer[I + 6] = 84)) and 
-         (ABuffer[I + 7] = 45) and 
-         ((ABuffer[I + 8] = 108) or (ABuffer[I + 8] = 76)) and 
-         ((ABuffer[I + 9] = 101) or (ABuffer[I + 9] = 69)) and 
-         ((ABuffer[I + 10] = 110) or (ABuffer[I + 10] = 78)) and 
-         ((ABuffer[I + 11] = 103) or (ABuffer[I + 11] = 71)) and 
-         ((ABuffer[I + 12] = 116) or (ABuffer[I + 12] = 84)) and 
+      if ((ABuffer[I + 1] = 111) or (ABuffer[I + 1] = 79)) and
+         ((ABuffer[I + 2] = 110) or (ABuffer[I + 2] = 78)) and
+         ((ABuffer[I + 3] = 116) or (ABuffer[I + 3] = 84)) and
+         ((ABuffer[I + 4] = 101) or (ABuffer[I + 4] = 69)) and
+         ((ABuffer[I + 5] = 110) or (ABuffer[I + 5] = 78)) and
+         ((ABuffer[I + 6] = 116) or (ABuffer[I + 6] = 84)) and
+         (ABuffer[I + 7] = 45) and
+         ((ABuffer[I + 8] = 108) or (ABuffer[I + 8] = 76)) and
+         ((ABuffer[I + 9] = 101) or (ABuffer[I + 9] = 69)) and
+         ((ABuffer[I + 10] = 110) or (ABuffer[I + 10] = 78)) and
+         ((ABuffer[I + 11] = 103) or (ABuffer[I + 11] = 71)) and
+         ((ABuffer[I + 12] = 116) or (ABuffer[I + 12] = 84)) and
          ((ABuffer[I + 13] = 104) or (ABuffer[I + 13] = 72)) then
       begin
-        J := I + 14;
-        while (J < ABodyOffset) and ((ABuffer[J] = 32) or (ABuffer[J] = 58) or (ABuffer[J] = 9)) do
-          Inc(J);
-        LVal := 0;
-        while (J < ABodyOffset) and (ABuffer[J] >= 48) and (ABuffer[J] <= 57) do
+        { A header name only counts at the start of a header line, right
+          after the CRLF that ends the previous line. Anything else is
+          the request line (URL/query) or another header's value. }
+        if (I >= 2) and (ABuffer[I - 2] = 13) and (ABuffer[I - 1] = 10) then
         begin
-          LVal := LVal * 10 + (ABuffer[J] - 48);
-          Inc(J);
+          J := I + 14;
+          while (J < ABodyOffset) and ((ABuffer[J] = 32) or (ABuffer[J] = 9)) do
+            Inc(J);
+          { No colon before the end of the headers means this is not a
+            header line: keep scanning. }
+          if (J < ABodyOffset) and (ABuffer[J] = 58) then
+          begin
+            Inc(J);
+            while (J < ABodyOffset) and ((ABuffer[J] = 32) or (ABuffer[J] = 9)) do
+              Inc(J);
+            if J >= ABodyOffset then
+            begin
+              AInvalid := True;
+              Exit;
+            end;
+            if (ABuffer[J] < 48) or (ABuffer[J] > 57) then
+            begin
+              AInvalid := True;
+              Exit;
+            end;
+            LVal := 0;
+            while (J < ABodyOffset) and (ABuffer[J] >= 48) and (ABuffer[J] <= 57) do
+            begin
+              LDigit := ABuffer[J] - 48;
+              if LVal > (High(Int64) - LDigit) div 10 then
+              begin
+                AInvalid := True;
+                Exit;
+              end;
+              LVal := LVal * 10 + LDigit;
+              Inc(J);
+            end;
+            while (J < ABodyOffset) and ((ABuffer[J] = 32) or (ABuffer[J] = 9)) do
+              Inc(J);
+            if (J + 1 >= ABodyOffset) or (ABuffer[J] <> 13) or (ABuffer[J + 1] <> 10) then
+            begin
+              AInvalid := True;
+              Exit;
+            end;
+            if LFoundCL then
+            begin
+              AInvalid := True;
+              Exit;
+            end;
+            LFoundCL := True;
+            AContentLength := LVal;
+          end;
         end;
-        AContentLength := LVal;
-        Break;
       end;
     end;
     Inc(I);
@@ -406,9 +471,16 @@ begin
   Result := True;
 end;
 
+{ GHSA-q998-mg6f-xv5w (CWE-444): like FastFindHeaderEndAndContentLength,
+  this used to match 'transfer-encoding' anywhere in the raw header bytes,
+  so a 'transfer-encoding: chunked' in the request line or inside another
+  header's value switched the connection to chunked framing. The match is
+  now anchored at the start of a header line and the value is checked for
+  the whole 'chunked' token (comma-separated transfer codings), so
+  'xchunked' or 'chunked2' do not count. }
 function FastIsChunked(const ABuffer: TBytes; ABodyOffset: Integer): Boolean;
 var
-  I, J: Integer;
+  I, J, K, LEnd, TStart, TEnd: Integer;
   B: Byte;
 begin
   Result := False;
@@ -418,36 +490,55 @@ begin
     B := ABuffer[I];
     if (B = 116) or (B = 84) then
     begin
-      if ((ABuffer[I + 1] = 114) or (ABuffer[I + 1] = 82)) and 
-         ((ABuffer[I + 2] = 97) or (ABuffer[I + 2] = 65)) and 
-         ((ABuffer[I + 3] = 110) or (ABuffer[I + 3] = 78)) and 
-         ((ABuffer[I + 4] = 115) or (ABuffer[I + 4] = 83)) and 
-         ((ABuffer[I + 5] = 102) or (ABuffer[I + 5] = 70)) and 
-         ((ABuffer[I + 6] = 101) or (ABuffer[I + 6] = 69)) and 
-         ((ABuffer[I + 7] = 114) or (ABuffer[I + 7] = 82)) and 
-         (ABuffer[I + 8] = 45) and 
-         ((ABuffer[I + 9] = 101) or (ABuffer[I + 9] = 69)) and 
-         ((ABuffer[I + 10] = 110) or (ABuffer[I + 10] = 78)) and 
-         ((ABuffer[I + 11] = 99) or (ABuffer[I + 11] = 67)) and 
-         ((ABuffer[I + 12] = 111) or (ABuffer[I + 12] = 79)) and 
-         ((ABuffer[I + 13] = 100) or (ABuffer[I + 13] = 68)) and 
-         ((ABuffer[I + 14] = 105) or (ABuffer[I + 14] = 73)) and 
-         ((ABuffer[I + 15] = 110) or (ABuffer[I + 15] = 78)) and 
+      if ((ABuffer[I + 1] = 114) or (ABuffer[I + 1] = 82)) and
+         ((ABuffer[I + 2] = 97) or (ABuffer[I + 2] = 65)) and
+         ((ABuffer[I + 3] = 110) or (ABuffer[I + 3] = 78)) and
+         ((ABuffer[I + 4] = 115) or (ABuffer[I + 4] = 83)) and
+         ((ABuffer[I + 5] = 102) or (ABuffer[I + 5] = 70)) and
+         ((ABuffer[I + 6] = 101) or (ABuffer[I + 6] = 69)) and
+         ((ABuffer[I + 7] = 114) or (ABuffer[I + 7] = 82)) and
+         (ABuffer[I + 8] = 45) and
+         ((ABuffer[I + 9] = 101) or (ABuffer[I + 9] = 69)) and
+         ((ABuffer[I + 10] = 110) or (ABuffer[I + 10] = 78)) and
+         ((ABuffer[I + 11] = 99) or (ABuffer[I + 11] = 67)) and
+         ((ABuffer[I + 12] = 111) or (ABuffer[I + 12] = 79)) and
+         ((ABuffer[I + 13] = 100) or (ABuffer[I + 13] = 68)) and
+         ((ABuffer[I + 14] = 105) or (ABuffer[I + 14] = 73)) and
+         ((ABuffer[I + 15] = 110) or (ABuffer[I + 15] = 78)) and
          ((ABuffer[I + 16] = 103) or (ABuffer[I + 16] = 71)) then
       begin
-        J := I + 17;
-        while (J < ABodyOffset) and ((ABuffer[J] = 32) or (ABuffer[J] = 58) or (ABuffer[J] = 9)) do
-          Inc(J);
-        if (J + 7 <= ABodyOffset) and 
-           ((ABuffer[J] = 99) or (ABuffer[J] = 67)) and 
-           ((ABuffer[J + 1] = 104) or (ABuffer[J + 1] = 72)) and 
-           ((ABuffer[J + 2] = 117) or (ABuffer[J + 2] = 85)) and 
-           ((ABuffer[J + 3] = 110) or (ABuffer[J + 3] = 78)) and 
-           ((ABuffer[J + 4] = 107) or (ABuffer[J + 4] = 75)) and 
-           ((ABuffer[J + 5] = 101) or (ABuffer[J + 5] = 69)) and 
-           ((ABuffer[J + 6] = 100) or (ABuffer[J + 6] = 68)) then
+        { Only a header line counts: the name must start right after a CRLF. }
+        if (I >= 2) and (ABuffer[I - 2] = 13) and (ABuffer[I - 1] = 10) then
         begin
-          Exit(True);
+          J := I + 17;
+          while (J < ABodyOffset) and ((ABuffer[J] = 32) or (ABuffer[J] = 9)) do
+            Inc(J);
+          if (J < ABodyOffset) and (ABuffer[J] = 58) then
+          begin
+            Inc(J);
+            while (J < ABodyOffset) and ((ABuffer[J] = 32) or (ABuffer[J] = 9)) do
+              Inc(J);
+            { End of this header's value: the CRLF that ends the line. }
+            LEnd := J;
+            while (LEnd + 1 < ABodyOffset) and not ((ABuffer[LEnd] = 13) and (ABuffer[LEnd + 1] = 10)) do
+              Inc(LEnd);
+            { Look for the whole 'chunked' token among the comma-separated
+              transfer codings in [J, LEnd). }
+            K := J;
+            while K < LEnd do
+            begin
+              while (K < LEnd) and ((ABuffer[K] = 32) or (ABuffer[K] = 9) or (ABuffer[K] = 44)) do
+                Inc(K);
+              TStart := K;
+              while (K < LEnd) and (ABuffer[K] <> 44) do
+                Inc(K);
+              TEnd := K;
+              while (TEnd > TStart) and ((ABuffer[TEnd - 1] = 32) or (ABuffer[TEnd - 1] = 9)) do
+                Dec(TEnd);
+              if (TEnd - TStart = 7) and THorseHttpParser.CompareBytesCI(ABuffer, TStart, 7, 'chunked') then
+                Exit(True);
+            end;
+          end;
         end;
       end;
     end;
@@ -2491,6 +2582,7 @@ var
   LRequestComplete: Boolean;
   LExcessBytes: Integer;
   LIsChunked: Boolean;
+  LInvalid: Boolean;
   LSegment: THeaderSegment;
   LRawVal: AnsiString;
   LBodyReadBuf: TBytes;
@@ -2575,7 +2667,7 @@ begin
       end;
     end;
 
-    if FastFindHeaderEndAndContentLength(AContext.Buffer, AContext.BytesReceived, LBodyOffset, LContentLength) then
+    if FastFindHeaderEndAndContentLength(AContext.Buffer, AContext.BytesReceived, LBodyOffset, LContentLength, LInvalid) then
     begin
       AContext.BodyOffset := LBodyOffset;
       AContext.ContentLength := LContentLength;
@@ -2613,6 +2705,14 @@ begin
           LRequestComplete := True;
         end;
       end;
+    end
+    else if LInvalid then
+    begin
+      { GHSA-q998-mg6f-xv5w: the headers are complete but the framing is
+        invalid (duplicate or malformed Content-Length). Drop the
+        connection instead of waiting for more bytes. }
+      CloseConnection(AContext);
+      Exit;
     end;
   end
   else
