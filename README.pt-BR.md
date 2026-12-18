@@ -218,6 +218,15 @@ Esta é uma lista de middlewares criados pela comunidade Horse — abra um PR se
 |  [regyssilveira/horse-sanitize](https://github.com/regyssilveira/horse-sanitize)                           | &nbsp;&nbsp;&nbsp;✔️ | &nbsp;&nbsp;&nbsp;&nbsp;✔️ |
 
 
+## 🎨 Motores de view
+
+Motores de view produzem corpos de resposta HTML a partir de arquivos de template + objetos de view-model. Diferente de middlewares, são chamados de dentro do handler da rota (não via `THorse.Use`) — uma rota decide renderizar um template, e o motor transforma um nome de view + dicionário de dados no corpo da resposta.
+
+| Motor de view | Delphi | Lazarus |
+| ------------------------------------------------------------------- | -------------------- | --------------------------- |
+|  [freitasjca/horse-webstencils](https://github.com/freitasjca/horse-webstencils)                           | &nbsp;&nbsp;&nbsp;✔️ | &nbsp;&nbsp;&nbsp;&nbsp;❌ |
+
+
 ## 📊 Telemetria
 
 Estes são middlewares focados em observabilidade, métricas e rastreamento de aplicações:
