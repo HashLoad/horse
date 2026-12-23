@@ -219,6 +219,15 @@ This is a list of middlewares that are created by the Horse community, please cr
 |  [usofm/horse-neon](https://github.com/usofm/horse-neon)                                                   | &nbsp;&nbsp;&nbsp;✔️ | &nbsp;&nbsp;&nbsp;&nbsp;❌ |
 
 
+## 🎨 View Engines
+
+View engines produce HTML response bodies from template files + view-model objects. Unlike middleware, they are called from inside the route handler (not via `THorse.Use`) — a route decides to render a template, and the engine transforms a view name + data dict into the response body.
+
+| View Engine | Delphi | Lazarus |
+| ------------------------------------------------------------------- | -------------------- | --------------------------- |
+|  [freitasjca/horse-webstencils](https://github.com/freitasjca/horse-webstencils)                           | &nbsp;&nbsp;&nbsp;✔️ | &nbsp;&nbsp;&nbsp;&nbsp;❌ |
+
+
 ## 📊 Telemetry
 
 These are middlewares focused on application observability, metrics, and tracing:

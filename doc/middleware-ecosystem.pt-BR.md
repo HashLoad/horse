@@ -115,6 +115,16 @@ Estes são middlewares focados em observabilidade, métricas e rastreamento de a
 
 ---
 
+## Motores de view
+
+Além dos middlewares e dos providers de transporte, uma terceira categoria de add-ons do Horse produz **corpos de resposta HTML a partir de templates + objetos de view-model**. Motores de view são chamados de *dentro* do handler da rota, não via `THorse.Use` — eles transformam um nome de view + dicionário de dados em uma resposta renderizada, em vez de interceptar o pipeline de requisição.
+
+| Motor de view | Descrição | Delphi | Lazarus |
+|---|---|:---:|:---:|
+| [freitasjca/horse-webstencils](https://github.com/freitasjca/horse-webstencils) | Renderização HTML via motor de templates WebStencils (`Web.Stencils`) da Embarcadero. Suporta `@variable`, `@obj.prop`, `@ForEach`, `@if`/`@else`, `@LayoutPage`, `@LoginRequired`, helpers customizados, hooks de ciclo de vida (`OnProcessorConfigure`, `ABeforeRender`), `AddInitVar` com construção lazy, e recursos Delphi 13 (`AddLookupVar`, `AddWhitelistClass`). Provider-agnóstico — funciona com qualquer transport do Horse. Requer Delphi 12.2 Athens Update 2 ou superior. Delphi-only (WebStencils não tem equivalente em FPC — o pacote inclui um guard de build-time para FPC). | ✔️ | ❌ |
+
+---
+
 ## Providers de transporte de terceiros
 
 Além de middleware, a comunidade produziu **Providers de transporte** alternativos — a camada que o Horse usa para ser dono do socket e parsear HTTP. Este é um eixo separado da lista de middlewares acima (veja [Providers e Tipos de aplicação](./providers.pt-BR.md) para o modelo conceitual completo). Os Providers de terceiros ativamente mantidos são:

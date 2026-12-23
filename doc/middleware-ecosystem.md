@@ -115,6 +115,16 @@ These are middlewares focused on application observability, metrics, and tracing
 
 ---
 
+## View engines
+
+Beyond middleware and transport providers, a third category of Horse add-ons produces **HTML response bodies from templates + view-model objects**. View engines are called from *inside* the route handler, not via `THorse.Use` — they transform a view name + data dict into a rendered response rather than intercepting the request pipeline.
+
+| View Engine | Description | Delphi | Lazarus |
+|---|---|:---:|:---:|
+| [freitasjca/horse-webstencils](https://github.com/freitasjca/horse-webstencils) | HTML rendering via Embarcadero's WebStencils (`Web.Stencils`) template engine. Supports `@variable`, `@obj.prop`, `@ForEach`, `@if`/`@else`, `@LayoutPage`, `@LoginRequired`, custom helpers, lifecycle hooks (`OnProcessorConfigure`, `ABeforeRender`), lazy `AddInitVar`, and Delphi 13 features (`AddLookupVar`, `AddWhitelistClass`). Provider-agnostic — works on any Horse transport. Requires Delphi 12.2 Athens Update 2 or newer. Delphi-only (Web.Stencils has no FPC equivalent — package carries an FPC build-time guard). | ✔️ | ❌ |
+
+---
+
 ## Third-party transport Providers
 
 Beyond middleware, the community has produced alternative **transport Providers** — the layer Horse uses to own the socket and parse HTTP. This is a separate axis from the middleware list above (see [Providers & Application types](./providers.md) for the full conceptual model). The actively maintained third-party Providers are:
