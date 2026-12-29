@@ -14,7 +14,7 @@ Um único processo de aplicação pode expor múltiplas portas de rede. Cada ins
 
 ```mermaid
 graph TD
-    subgraph Arquitetura Multi-Instance (Ambientes Isolados)
+    subgraph MultiInstance["Arquitetura Multi-Instance (Ambientes Isolados)"]
         Port9001[Porta 9001 - API Pública] -->|Resolve para| Instance1[THorseInstance 1]
         Port9002[Porta 9002 - Admin & Métricas] -->|Resolve para| Instance2[THorseInstance 2]
 
@@ -22,7 +22,7 @@ graph TD
         Instance2 -->|Utiliza| Routes2[Router Tree 2]
     end
 
-    subgraph Fachada Legada (Retrocompatibilidade)
+    subgraph LegacyFacade["Fachada Legada (Retrocompatibilidade)"]
         THorse[Fachada Estática THorse] -->|Delega para| DefaultInstance[Instância Padrão]
     end
 ```
