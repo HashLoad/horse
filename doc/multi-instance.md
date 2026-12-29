@@ -14,7 +14,7 @@ A single process can run multiple HTTP interfaces. Each instance maps to a speci
 
 ```mermaid
 graph TD
-    subgraph Multi-Instance Architecture (Isolated Environments)
+    subgraph MultiInstance["Multi-Instance Architecture (Isolated Environments)"]
         Port9001[Port 9001 - Public API] -->|Resolves to| Instance1[THorseInstance 1]
         Port9002[Port 9002 - Admin & Metrics] -->|Resolves to| Instance2[THorseInstance 2]
 
@@ -22,7 +22,7 @@ graph TD
         Instance2 -->|Uses| Routes2[Router Tree 2]
     end
 
-    subgraph Legacy Facade (Backward Compatibility)
+    subgraph LegacyFacade["Legacy Facade (Backward Compatibility)"]
         THorse[THorse Static Facade] -->|Delegates to| DefaultInstance[Default Instance]
     end
 ```
