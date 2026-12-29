@@ -112,3 +112,14 @@ jobs:
         trap 'kill "$server_pid" 2>/dev/null || true' EXIT
         sleep 1
         python3 tests/fpc_keepalive_regression.py
+
+  mermaid:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Check Mermaid diagrams parse
+      uses: jasonworden/mermaid-lint-action@b211fd780d35f652d4f36e9667fbe835b11ca3a3 # v1.6.1
