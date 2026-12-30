@@ -36,6 +36,11 @@ jobs:
     - name: Run FPC route middleware stop regression (Tree and Radix)
       run: sh tests/fpc-route-middleware-stop/run-route-middleware-stop-test.sh
 
+    - name: Run FPC SendFile, global middleware and cookie regression
+      run: |
+        sh tests/fpc-sendfile/run-sendfile-test.sh
+        sh tests/fpc-sendfile/run-sendfile-test.sh -dHORSE_PROVIDER_EPOLL
+
     - name: Run FPC HTTPApplication graceful shutdown regression
       run: sh tests/fpc-graceful-shutdown/run-graceful-shutdown-test.sh
 
