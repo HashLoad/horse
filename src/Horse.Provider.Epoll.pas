@@ -471,6 +471,13 @@ begin
     end;
     Inc(I);
   end;
+
+  { Both headers together make the body length ambiguous (RFC 9112 6.1). }
+  if LFoundCL and FastIsChunked(ABuffer, ABodyOffset) then
+  begin
+    AInvalid := True;
+    Exit;
+  end;
   Result := True;
 end;
 
