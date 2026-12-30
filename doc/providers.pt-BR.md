@@ -964,7 +964,7 @@ quando você não os define explicitamente:
 |---|---|---|---|
 | `THorse.MaxConnections` | **32** (limite do pool de módulos do WebBroker em `Web.WebReq.TWebRequestHandler`) | **1024** | O limite de 32 retorna **~60 % de HTTP 500** (`EWebBrokerException: "Maximum number of concurrent connections exceeded"`) sob **keep-alive + middleware de cabeçalhos de resposta + concorrência ≥ ~40**. Elevar o teto do pool de módulos torna o build pronto-para-uso seguro. |
 | `THorse.ListenQueue` | **15** (o `IdListenQueueDefault` do Indy) | **511** | 15 é pequeno demais para rajadas de conexões concorrentes → conexões recusadas/descartadas. 511 espelha o backlog do nginx (o SO limita ao `net.core.somaxconn` / `SOMAXCONN`). |
-| `THorse.ReadTimeout` | **0** (sem timeout, aguarda indefinidamente) | **0** | O tempo limite em milissegundos para operações de leitura de socket nas conexões aceitas. Definir este valor (ex.: `10000` para 10 segundos) evita que clientes lentos ou travados mantenham sockets e threads do servidor abertos indefinidamente. (Apenas Indy). |
+| `THorse.ReadTimeout` | **0** (sem timeout, aguarda indefinidamente) | **0** | O tempo limite em milissegundos para operações de leitura de socket nas conexões aceitas. Definir este valor (ex.: `10000` para 10 segundos) evita que clientes lentos ou travados mantenham sockets e threads do servidor abertos indefinidamente. |
 
 **Comportamento e compatibilidade.** Aplicados **apenas quando o valor é deixado em branco** — se
 você já chama `THorse.MaxConnections := N`, `THorse.ListenQueue := N` ou `THorse.ReadTimeout := N` antes do `Listen`, o seu
@@ -979,7 +979,7 @@ THorse.ReadTimeout    := 10000;  // opcional — define o timeout de leitura de 
 THorse.Listen(9000);
 ```
 
-> **Escopo do provider:** configurações de conexão como `MaxConnections`, `ListenQueue` e `ReadTimeout` aplicam-se apenas aos provedores self-hosted do **Indy** (Console / Daemon / VCL).
+> **Escopo do provider:** configurações de conexão como `MaxConnections`, `ListenQueue` e `ReadTimeout` aplicam-se aos provedores self-hosted do **Indy** (Console / Daemon / VCL). `ReadTimeout` também define o tempo de inatividade no **Epoll** e no **IOCP** (padrão neles: 60 segundos).
 > - **Tipos gerenciados por host** (Apache, ISAPI, CGI, FastCGI) delegam o ciclo de vida e os timeouts das conexões para a configuração do próprio servidor web hospedeiro (IIS/Apache).
 > - **HttpSys** configura os timeouts de conexão a nível de kernel do Windows (via registro ou `netsh`).
 > - **CrossSocket e mORMot** gerenciam seus próprios pools de threads e I/O de rede; os limites de conexão do CrossSocket ficam em `THorseCrossSocketConfig.MaxConnections`, e o mORMot dimensiona seu próprio pool fixo de threads (`THorseMormotConfig.ThreadPool`, default 32). As constantes ficam em `Horse.Provider.Config` (`DEFAULT_MAX_CONNECTIONS`, `DEFAULT_LISTEN_QUEUE`).
