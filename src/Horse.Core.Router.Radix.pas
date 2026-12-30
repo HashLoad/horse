@@ -74,7 +74,8 @@ type
     FStaticRoutes: array of TStaticRouteItem;
     FStaticRoutesCount: Integer;
     FStaticRoutesBuilt: Boolean;
-    procedure CollectStaticNodes(ANode: TRadixNode; const AParentPath: string);
+    procedure CollectStaticNodes(ANode: TRadixNode; const AParentPath: string;
+      const AInherited: TArray<THorseCallback>);
     procedure BuildStaticRoutesTable;
     {$ENDIF}
     function FindNode(const ASegments: TArray<THorseBufferSlice>; AIndex: Integer; ANode: TRadixNode;
@@ -522,8 +523,11 @@ begin
 end;
 
 {$IFDEF FPC}
-procedure THorseRadixRouter.CollectStaticNodes(ANode: TRadixNode; const AParentPath: string);
+procedure THorseRadixRouter.CollectStaticNodes(ANode: TRadixNode; const AParentPath: string;
+  const AInherited: TArray<THorseCallback>);
 var
+  LMiddlewares: TArray<THorseCallback>;
+  LCount: Integer;
   LCurrentPath: string;
   I: Integer;
   LChild: TRadixNode;
@@ -539,6 +543,14 @@ begin
   else
     LCurrentPath := AParentPath + '/' + ANode.Part;
 
+  { Middlewares of the parent nodes also apply to this route. }
+  LCount := Length(AInherited);
+  SetLength(LMiddlewares, LCount + ANode.Middlewares.Count);
+  for I := 0 to LCount - 1 do
+    LMiddlewares[I] := AInherited[I];
+  for I := 0 to ANode.Middlewares.Count - 1 do
+    LMiddlewares[LCount + I] := ANode.Middlewares[I];
+
   if (ANode.Callbacks.Count > 0) and (not ANode.IsParam) then
   begin
     for LMethod in ANode.Callbacks.Keys do
@@ -548,7 +560,7 @@ begin
       begin
         LCallbacks := TList<THorseCallback>.Create;
         LCallbacks.AddRange(FGlobalMiddlewares);
-        LCallbacks.AddRange(ANode.Middlewares);
+        LCallbacks.AddRange(LMiddlewares);
         LCallbacks.AddRange(LNodeCallbacks);
         
         Inc(FStaticRoutesCount);
@@ -565,7 +577,7 @@ begin
   begin
     LChild := ANode.Children[I];
     if not LChild.IsParam then
-      CollectStaticNodes(LChild, LCurrentPath);
+      CollectStaticNodes(LChild, LCurrentPath, LMiddlewares);
   end;
 end;
 
@@ -573,7 +585,7 @@ procedure THorseRadixRouter.BuildStaticRoutesTable;
 begin
   FStaticRoutesCount := 0;
   SetLength(FStaticRoutes, 0);
-  CollectStaticNodes(FRoot, '');
+  CollectStaticNodes(FRoot, '', nil);
   FStaticRoutesBuilt := True;
 end;
 
@@ -649,7 +661,9 @@ begin
   for I := 0 to Length(LSegments) - 1 do
   begin
     LSeg := LSegments[I];
-    if (LSeg = '') and (I > 0) and (I = Length(LSegments) - 1) then
+    { Split of an empty path yields one empty segment on some RTLs. '/' is the
+      root node itself, never a child: lookups start at FRoot. }
+    if LSeg = '' then
       Continue;
 
     if not THorseCore.CaseSensitive then
@@ -721,6 +735,13 @@ end;
 
 procedure THorseRadixRouter.RegisterMiddleware(const APath: string; const AMiddleware: THorseCallback);
 begin
+  { THorse.Use registers on '/'. Keep it global, so it also runs for paths
+    without a route, as in THorseRouterTree. }
+  if (APath.Trim(['/']) = '') and (FPrefix.Trim(['/']) = '') then
+  begin
+    RegisterMiddleware(AMiddleware);
+    Exit;
+  end;
   InsertRoute(APath, mtAny, AMiddleware, True);
   {$IFDEF FPC}
   FStaticRoutesBuilt := False;

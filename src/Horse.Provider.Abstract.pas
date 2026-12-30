@@ -55,6 +55,9 @@ type
     class var FReadTimeout: Integer;
     class function GetReadTimeout: Integer; static;
     class procedure SetReadTimeout(const AValue: Integer); static;
+    class var FMaxBodySize: Int64;
+    class function GetMaxBodySize: Int64; static;
+    class procedure SetMaxBodySize(const AValue: Int64); static;
 { =========================================================================== }
     class var FOnBeforeListen: TList<THorseServerLifecycleProc>;
     class var FOnAfterListen: TList<THorseServerLifecycleProc>;
@@ -98,6 +101,9 @@ type
 { PATCH-ABS-4 }
     class property MaxConnections: Integer read GetMaxConnections write SetMaxConnections;
     class property ReadTimeout: Integer read GetReadTimeout write SetReadTimeout;
+    { Request body limit in bytes for the Epoll and IOCP providers.
+      0 (default) keeps the provider's own default. }
+    class property MaxBodySize: Int64 read GetMaxBodySize write SetMaxBodySize;
 { end PATCH-ABS-4 }
     class procedure Listen; virtual; abstract;
     class procedure StopListen; virtual;
@@ -386,6 +392,16 @@ end;
 class procedure THorseProviderAbstract.SetReadTimeout(const AValue: Integer);
 begin
   FReadTimeout := AValue;
+end;
+
+class function THorseProviderAbstract.GetMaxBodySize: Int64;
+begin
+  Result := FMaxBodySize;
+end;
+
+class procedure THorseProviderAbstract.SetMaxBodySize(const AValue: Int64);
+begin
+  FMaxBodySize := AValue;
 end;
 { =========================================================================== }
 

@@ -1746,7 +1746,7 @@ var
   LMethod, LPath, LQuery, LVersion: string;
   LHeaders: THeaderSegments;
   LBodyOffset, LNewLen: Integer;
-  LContentLength: Int64;
+  LContentLength, LMaxBodySize: Int64;
   LIsChunked: Boolean;
   LIsKeepAlive: Boolean;
   LConnectionHeader: string;
@@ -1777,7 +1777,10 @@ begin
       now legitimate. The old `(not Processing) and (LNewLen > 16384)` guard above
       counted accumulated BODY bytes and closed the connection mid-upload on any
       body > 16 KB (test 16). Bound the body by an explicit cap instead. }
-    if LContentLength > IOCP_MAX_BODY_SIZE then
+    LMaxBodySize := THorseProviderAbstract.MaxBodySize;
+    if LMaxBodySize <= 0 then
+      LMaxBodySize := IOCP_MAX_BODY_SIZE;
+    if LContentLength > LMaxBodySize then
     begin
       CloseConnection(AContext);
       Exit;
