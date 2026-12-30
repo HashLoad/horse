@@ -194,8 +194,10 @@ type
     FStatusCode: Integer;
     FReason: string;
     FIsKeepAlive: Boolean;
+    FDirectWrite: Boolean;
     procedure SendHeaders(AHeadersList: {$IFDEF FPC}TStrings{$ELSE}TDictionary<string, string>{$ENDIF}; const AContentLength: string = ''; const AContentType: string = '');
-    procedure SendStreamResponse(AStream: TStream; AHeadersList: {$IFDEF FPC}TStrings{$ELSE}TDictionary<string, string>{$ENDIF});
+    procedure SendStreamResponse(AStream: TStream; AHeadersList: {$IFDEF FPC}TStrings{$ELSE}TDictionary<string, string>{$ENDIF}; const AContentType: string = '');
+    function SendFileContent(AFileHandle: THandle; ACount: Int64): Boolean;
     function WriteNonBlocking(ABuffer: Pointer; ALength: Integer): Boolean;
     function WriteNonBlockingV(AIovCnt: Integer; AIov: Pointer): Boolean;
   public
@@ -247,6 +249,7 @@ type
     destructor Destroy; override;
     procedure ClearRequest;
     procedure WriteToBodyStream(const ABuffer: TBytes; AOffset, ALength: Integer);
+    function BodyTooLarge: Boolean;
     function ProcessChunkedBytes(const ABuffer: TBytes; AOffset, ALength: Integer): Boolean;
   end;
 
@@ -659,27 +662,10 @@ type
   end;
   piovec = ^iovec;
 
-  TEpollFDSet = record
-    fds_bits: array[0..31] of LongInt;
-  end;
-  PEpollFDSet = ^TEpollFDSet;
-
-  TEpollTimeVal = record
-    tv_sec: Int64;
-    tv_usec: Int64;
-  end;
-  PEpollTimeVal = ^TEpollTimeVal;
-
 {$IFDEF FPC}
 function writev(fd: Integer; iov: piovec; iovcnt: Integer): NativeInt; cdecl; external 'libc' name 'writev';
 {$ELSE}
 function writev(fd: Integer; iov: piovec; iovcnt: Integer): NativeInt; cdecl; external libc name 'writev';
-{$ENDIF}
-
-{$IFDEF FPC}
-function select(nfds: Integer; readfds: PEpollFDSet; writefds: PEpollFDSet; exceptfds: PEpollFDSet; timeout: PEpollTimeVal): Integer; cdecl; external 'libc' name 'select';
-{$ELSE}
-function select(nfds: Integer; readfds: PEpollFDSet; writefds: PEpollFDSet; exceptfds: PEpollFDSet; timeout: PEpollTimeVal): Integer; cdecl; external libc name 'select';
 {$ENDIF}
 
 {$IFNDEF FPC}
@@ -712,6 +698,19 @@ const
   libc = 'libc.so.6';
 {$ENDIF}
 
+type
+  TEpollPollFd = record
+    fd: Integer;
+    events: SmallInt;
+    revents: SmallInt;
+  end;
+  PEpollPollFd = ^TEpollPollFd;
+
+function libc_poll(fds: PEpollPollFd; nfds: NativeUInt; timeout: Integer): Integer; cdecl; external libc name 'poll';
+{$IFDEF FPC}
+function LibcErrnoLocation: PInteger; cdecl; external libc name '__errno_location';
+{$ENDIF}
+
 function sendfile(out_fd: Integer; in_fd: Integer; offset: PInt64; count: NativeUInt): NativeInt; cdecl; external libc name 'sendfile';
 
 {$IFNDEF FPC}
@@ -726,15 +725,28 @@ begin
 end;
 {$ENDIF}
 
-procedure Epoll_FD_ZERO(var fds: TEpollFDSet); inline;
+{ writev and sendfile are called through libc, so on FPC the error code is the
+  one from libc; fpGetErrno only reports errors of the FPC RTL calls. }
+function LibcErrno: Integer;
 begin
-  FillChar(fds, SizeOf(fds), 0);
+  Result := {$IFDEF FPC}LibcErrnoLocation^{$ELSE}errno{$ENDIF};
 end;
 
-procedure Epoll_FD_SET(fd: Integer; var fds: TEpollFDSet); inline;
+{ poll instead of select: select cannot handle descriptors above 1023. }
+function WaitWritable(ASocket, ATimeoutMs: Integer): Boolean;
+const
+  EVENT_OUT = 4;
+var
+  LPoll: TEpollPollFd;
+  LRet: Integer;
 begin
-  if (fd >= 0) and (fd < 1024) then
-    fds.fds_bits[fd div 32] := fds.fds_bits[fd div 32] or (1 shl (fd mod 32));
+  LPoll.fd := ASocket;
+  LPoll.events := EVENT_OUT;
+  LPoll.revents := 0;
+  repeat
+    LRet := libc_poll(@LPoll, 1, ATimeoutMs);
+  until (LRet >= 0) or (LibcErrno <> EINTR);
+  Result := (LRet > 0) and ((LPoll.revents and EVENT_OUT) <> 0);
 end;
 
 function SendAllV(ASocket: Integer; AIov: piovec; AIovCnt: Integer): Boolean;
@@ -742,9 +754,6 @@ var
   LWritten: NativeInt;
   LTotalBytes: NativeUInt;
   I: Integer;
-  LFDSet: TEpollFDSet;
-  LTimeVal: TEpollTimeVal;
-  LRet: Integer;
   LErr: Integer;
 begin
   Result := False;
@@ -778,24 +787,14 @@ begin
       Continue;
     end;
 
-    {$IFDEF FPC}
-    LErr := fpGetErrno;
-    {$ELSE}
-    LErr := errno;
-    {$ENDIF}
+    LErr := LibcErrno;
 
     if (LErr = EAGAIN) or (LErr = EWOULDBLOCK) or (LErr = EINTR) then
     begin
       if LErr = EINTR then
         Continue;
 
-      Epoll_FD_ZERO(LFDSet);
-      Epoll_FD_SET(ASocket, LFDSet);
-      LTimeVal.tv_sec := 5;
-      LTimeVal.tv_usec := 0;
-      
-      LRet := select(ASocket + 1, nil, @LFDSet, nil, @LTimeVal);
-      if LRet <= 0 then
+      if not WaitWritable(ASocket, 5000) then
         Exit;
     end
     else
@@ -1329,6 +1328,15 @@ begin
   end;
 
   FBodyStream.WriteBuffer(ABuffer[AOffset], ALength);
+end;
+
+function TEpollConnectionContext.BodyTooLarge: Boolean;
+var
+  LMax: Int64;
+begin
+  LMax := THorseProviderAbstract.MaxBodySize;
+  Result := (LMax > 0) and ((ContentLength > LMax) or
+    ((FBodyStream <> nil) and (FBodyStream.Size > LMax)));
 end;
 
 function TEpollConnectionContext.ProcessChunkedBytes(const ABuffer: TBytes; AOffset, ALength: Integer): Boolean;
@@ -2125,6 +2133,9 @@ begin
   if LTotalBytes = 0 then
     Exit(True);
 
+  if FDirectWrite then
+    Exit(SendAllV(FSocket, LIovs, AIovCnt));
+
   LRes := writev(FSocket, LIovs, AIovCnt);
   
   if LRes >= 0 then
@@ -2162,11 +2173,7 @@ begin
     Exit(True);
   end;
 
-  {$IFDEF FPC}
-  LErr := fpGetErrno;
-  {$ELSE}
-  LErr := errno;
-  {$ENDIF}
+  LErr := LibcErrno;
 
   if (LErr = EAGAIN) or (LErr = EWOULDBLOCK) or (LErr = EINTR) then
   begin
@@ -2194,7 +2201,44 @@ begin
   Exit(False);
 end;
 
-procedure TEpollRawResponse.SendStreamResponse(AStream: TStream; AHeadersList: {$IFDEF FPC}TStrings{$ELSE}TDictionary<string, string>{$ENDIF});
+{ sendfile on a non-blocking socket may send only part of the file: repeat
+  until everything is sent, waiting while the socket buffer is full. }
+function TEpollRawResponse.SendFileContent(AFileHandle: THandle; ACount: Int64): Boolean;
+const
+  MAX_SENDFILE_CHUNK = 1073741824;
+var
+  LSent: NativeInt;
+  LChunk: NativeUInt;
+  LErr: Integer;
+begin
+  Result := False;
+  while ACount > 0 do
+  begin
+    if ACount > MAX_SENDFILE_CHUNK then
+      LChunk := MAX_SENDFILE_CHUNK
+    else
+      LChunk := ACount;
+    LSent := sendfile(FSocket, AFileHandle, nil, LChunk);
+    if LSent > 0 then
+    begin
+      Dec(ACount, LSent);
+      Continue;
+    end;
+    if LSent = 0 then
+      Exit; // file truncated while being sent
+
+    LErr := LibcErrno;
+    if LErr = EINTR then
+      Continue;
+    if (LErr <> EAGAIN) and (LErr <> EWOULDBLOCK) then
+      Exit;
+    if not WaitWritable(FSocket, 5000) then
+      Exit;
+  end;
+  Result := True;
+end;
+
+procedure TEpollRawResponse.SendStreamResponse(AStream: TStream; AHeadersList: {$IFDEF FPC}TStrings{$ELSE}TDictionary<string, string>{$ENDIF}; const AContentType: string);
 var
   LUseChunked: Boolean;
   LChunkBuf: TBytes;
@@ -2230,15 +2274,25 @@ begin
     LFileHandle := TFileStream(AStream).Handle;
     if LStreamSize > 0 then
     begin
-      SendHeaders(AHeadersList, IntToStr(LStreamSize));
-      if sendfile(FSocket, LFileHandle, nil, LStreamSize) >= 0 then
-        Exit;
+      FDirectWrite := True;
+      SendHeaders(AHeadersList, IntToStr(LStreamSize), AContentType);
+      { The headers already announced the full length. If the file cannot be
+        sent completely, drop the connection so the client sees the error. }
+      if not SendFileContent(LFileHandle, LStreamSize) then
+        {$IFDEF FPC}fpShutdown(FSocket, 2){$ELSE}Posix.SysSocket.shutdown(FSocket, 2){$ENDIF};
+      Exit;
     end;
+  end;
+
+  if (not LHasChunkedHeader) and (LStreamSize = 0) then
+  begin
+    SendHeaders(AHeadersList, '0', AContentType);
+    Exit;
   end;
 
   if (LStreamSize > 0) and (LStreamSize <= 10485760) then
   begin
-    SendHeaders(AHeadersList, IntToStr(LStreamSize));
+    SendHeaders(AHeadersList, IntToStr(LStreamSize), AContentType);
     if AStream is TCustomMemoryStream then
     begin
       WriteNonBlocking(TCustomMemoryStream(AStream).Memory, LStreamSize);
@@ -2267,7 +2321,9 @@ begin
     {$ENDIF}
   end;
 
-  SendHeaders(AHeadersList);
+  { Several writes in a row: each one must finish before the next. }
+  FDirectWrite := True;
+  SendHeaders(AHeadersList, '', AContentType);
 
   SetLength(LChunkBuf, 8192);
   while True do
@@ -2344,7 +2400,7 @@ begin
 
   if ARes.ContentStream <> nil then
   begin
-    SendStreamResponse(ARes.ContentStream, ARes.CustomHeaders);
+    SendStreamResponse(ARes.ContentStream, ARes.CustomHeaders, ARes.CSContentType);
     Exit;
   end
   else if (ARes.RawWebResponse <> nil) and (TInterfacedWebResponse(ARes.RawWebResponse).ContentStream <> nil) then
@@ -2681,10 +2737,20 @@ begin
           LRequestComplete := AContext.ProcessChunkedBytes(AContext.Buffer, AContext.BodyOffset, LExcessBytes)
         else
           LRequestComplete := False;
+        if AContext.BodyTooLarge then
+        begin
+          CloseConnection(AContext);
+          Exit;
+        end;
       end
       else
       begin
         AContext.FChunked := False;
+        if AContext.BodyTooLarge then
+        begin
+          CloseConnection(AContext);
+          Exit;
+        end;
         if AContext.ContentLength > 0 then
         begin
           LExcessBytes := AContext.BytesReceived - AContext.BodyOffset;
@@ -2805,6 +2871,11 @@ begin
         if AContext.FChunked then
         begin
           LRequestComplete := AContext.ProcessChunkedBytes(LBodyReadBuf, 0, LBytesRead);
+          if AContext.BodyTooLarge then
+          begin
+            CloseConnection(AContext);
+            Exit;
+          end;
           if LRequestComplete then Break;
         end
         else
@@ -3236,7 +3307,11 @@ var
   I: Integer;
   LContext: TEpollConnectionContext;
   LExpired: TList<TEpollConnectionContext>;
+  LTimeout: Integer;
 begin
+  LTimeout := THorseProviderAbstract.ReadTimeout;
+  if LTimeout <= 0 then
+    LTimeout := 60000;
   LNow := GetTickCount64;
   LExpired := TList<TEpollConnectionContext>.Create;
   try
@@ -3250,12 +3325,12 @@ begin
 
         if LContext.FIsKeepAlive and (LContext.BytesReceived = 0) then
         begin
-          if LNow - LContext.LastActive > 60000 then
+          if LNow - LContext.LastActive > LTimeout then
             LExpired.Add(LContext);
         end
         else
         begin
-          if LNow - LContext.LastActive > 60000 then
+          if LNow - LContext.LastActive > LTimeout then
             LExpired.Add(LContext);
         end;
       end;
