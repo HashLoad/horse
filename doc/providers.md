@@ -965,7 +965,7 @@ don't set them explicitly:
 |---|---|---|---|
 | `THorse.MaxConnections` | **32** (WebBroker's `Web.WebReq.TWebRequestHandler` module-pool cap) | **1024** | The 32 cap returns **~60 % HTTP 500** (`EWebBrokerException: "Maximum number of concurrent connections exceeded"`) under **keep-alive + response-header middleware + concurrency ≥ ~40**. Raising the module-pool ceiling makes the out-of-the-box build safe. |
 | `THorse.ListenQueue` | **15** (Indy's `IdListenQueueDefault`) | **511** | 15 is too small for concurrent connection bursts → dropped/refused connections. 511 mirrors nginx's backlog (the OS clamps it to `net.core.somaxconn` / `SOMAXCONN`). |
-| `THorse.ReadTimeout` | **0** (no timeout, blocks indefinitely) | **0** | The timeout in milliseconds for socket read operations on accepted connections. Setting this (e.g. to `10000` for 10 seconds) prevents slow or hung clients from holding server sockets and threads open indefinitely. (Indy only). |
+| `THorse.ReadTimeout` | **0** (no timeout, blocks indefinitely) | **0** | The timeout in milliseconds for socket read operations on accepted connections. Setting this (e.g. to `10000` for 10 seconds) prevents slow or hung clients from holding server sockets and threads open indefinitely. |
 
 **Behaviour & compatibility.** These are applied **only when the value is left unset** — if you
 already call `THorse.MaxConnections := N`, `THorse.ListenQueue := N` or `THorse.ReadTimeout := N` before `Listen`, your value
@@ -980,7 +980,7 @@ THorse.ReadTimeout    := 10000;  // optional — sets connection read timeout to
 THorse.Listen(9000);
 ```
 
-> **Provider scope:** connection settings like `MaxConnections`, `ListenQueue`, and `ReadTimeout` apply to the self-hosted **Indy** providers only (Console / Daemon / VCL). 
+> **Provider scope:** connection settings like `MaxConnections`, `ListenQueue`, and `ReadTimeout` apply to the self-hosted **Indy** providers (Console / Daemon / VCL). `ReadTimeout` also sets the idle timeout on **Epoll** and **IOCP** (default there: 60 seconds). 
 > - **Host-managed types** (Apache, ISAPI, CGI, FastCGI) delegate connection lifecycle and timeouts to the host web server configuration (IIS/Apache). 
 > - **HttpSys** configures connection timeouts at the Windows kernel level (via registry or `netsh`). 
 > - **CrossSocket and mORMot** manage their own thread pools and network I/O; CrossSocket connection limits live in `THorseCrossSocketConfig.MaxConnections`, and mORMot sizes its own fixed thread pool (`THorseMormotConfig.ThreadPool`, default 32). The constants live in `Horse.Provider.Config` (`DEFAULT_MAX_CONNECTIONS`, `DEFAULT_LISTEN_QUEUE`).
