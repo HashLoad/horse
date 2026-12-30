@@ -177,6 +177,9 @@ type
   TStream descendant.
   =========================================================================== }
     procedure DoSendStream(const AStream: TStream);
+    { SendFile/Download by name on adapter providers: the response takes over
+      the open file instead of copying it to memory. Freed by Clear/Destroy. }
+    procedure OwnFileContent(const AFile: TObject; const AContentType, ADisposition: string);
 { =========================================================================== }
   public
     class procedure RegisterStreamWriterFactory(const AFactory: THorseStreamWriterFactory);
@@ -1006,6 +1009,22 @@ begin
 {$ENDIF}
 end;
 
+procedure THorseResponse.OwnFileContent(const AFile: TObject; const AContentType, ADisposition: string);
+var
+  LFile: THorseCoreFile;
+  LStream: TStream;
+begin
+  LFile := THorseCoreFile(AFile);
+  LStream := LFile.ContentStream;
+  LFile.FreeContentStream := False;
+  if FCSOwnsContentStream and Assigned(FCSContentStream) then
+    FreeAndNil(FCSContentStream);
+  FCSContentStream := LStream;
+  FCSOwnsContentStream := True;
+  FCSContentType := AContentType;
+  AddHeader('Content-Disposition', Format('%s; filename="%s"', [ADisposition, LFile.Name]));
+end;
+
 function THorseResponse.SendFile(const AFileName: string; const AContentType: string): THorseResponse;
 var
   LFile: THorseCoreFile;
@@ -1019,6 +1038,11 @@ begin
     LContentType := AContentType;
     if (AContentType = EmptyStr) then
       LContentType := LFile.ContentType;
+    if not Assigned(FWebResponse) then
+    begin
+      OwnFileContent(LFile, LContentType, 'inline');
+      Exit;
+    end;
     SendFile(LFile.ContentStream, LFile.Name, LContentType);
   finally
     LFile.Free;
@@ -1083,6 +1107,11 @@ begin
     LContentType := AContentType;
     if (AContentType = EmptyStr) then
       LContentType := LFile.ContentType;
+    if not Assigned(FWebResponse) then
+    begin
+      OwnFileContent(LFile, LContentType, 'attachment');
+      Exit;
+    end;
     Download(LFile.ContentStream, LFile.Name, LContentType);
   finally
     LFile.Free;
