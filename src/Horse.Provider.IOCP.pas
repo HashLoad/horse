@@ -2215,14 +2215,32 @@ begin
   end;
 end;
 
+{ The stop events run here, before StopListen returns: THorseInstance leaves the
+  port registry right after it, and events fired later by the Listen thread no
+  longer found the instance. The Listen thread is signalled once they are over. }
 class procedure THorseProviderIOCP.InternalStopListen;
+var
+  LWasRunning: Boolean;
 begin
+  LWasRunning := False;
   TriggerBeforeStop;
-  ReleaseListenResources;
+  try
+    FLifecycleLock.Enter;
+    try
+      LWasRunning := FRunning;
+      CloseListenResources;
+    finally
+      FLifecycleLock.Leave;
+    end;
+    if LWasRunning then
+      DoOnStopListen;
+  finally
+    FStopSignal.SetEvent;
+  end;
 end;
 
-{ The release a stop, a failed start or a failed listen
-  callback runs, under the lock, signalling the Listen thread when it is over. }
+{ The release a failed listen callback runs, under the lock, signalling the
+  Listen thread when it is over. }
 class procedure THorseProviderIOCP.ReleaseListenResources;
 begin
   FLifecycleLock.Enter;
@@ -2283,7 +2301,6 @@ begin
     raise;
   end;
   FStopSignal.WaitFor(INFINITE);
-  DoOnStopListen;
 end;
 
 class procedure THorseProviderIOCP.PostReadConnection(AContext: TIocpConnectionContext);
