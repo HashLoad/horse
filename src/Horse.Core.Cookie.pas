@@ -29,8 +29,10 @@ interface
 uses
 {$IF DEFINED(FPC)}
   SysUtils,
+  DateUtils,
 {$ELSE}
   System.SysUtils,
+  System.DateUtils,
 {$ENDIF}
   Horse.Exception;
 
@@ -39,9 +41,9 @@ type
 
   { Read-only snapshot of a cookie's fields, used by the Indy response path to
     map onto Web.HTTPApp.TCookie without exposing getters that would clash with
-    the fluent setter method names (Path/HttpOnly/...).  Note: TCookie has no
-    Max-Age, so the Indy mapper uses HasExpires/Expires only — see ToHeaderValue
-    (CrossSocket/mORMot) for full Max-Age fidelity. }
+    the fluent setter method names (Path/HttpOnly/...).  TCookie has no Max-Age,
+    so HasExpires/Expires carry the equivalent UTC date when Max-Age is set
+    (Max-Age takes precedence over Expires, RFC 6265 §5.3). }
   THorseCookieState = record
     Name:       string;
     Value:      string;
@@ -100,6 +102,18 @@ const
     ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec');
   { RFC 2616 separators that may not appear in a cookie-name token. }
   COOKIE_NAME_SEPARATORS = '()<>@,;:\"/[]?={} ' + #9;
+
+function MaxAgeToExpires(const AMaxAge: Integer): TDateTime;
+begin
+  { Zero or negative means "expire now": use a date safely in the past. }
+  if AMaxAge <= 0 then
+    Exit(EncodeDate(1970, 1, 2));
+{$IF DEFINED(FPC)}
+  Result := IncSecond(LocalTimeToUniversal(Now), AMaxAge);
+{$ELSE}
+  Result := IncSecond(TTimeZone.Local.ToUniversalTime(Now), AMaxAge);
+{$ENDIF}
+end;
 
 function DateTimeToIMF(const ADateTime: TDateTime): string;
 var
@@ -240,8 +254,11 @@ begin
   Result.Value      := FValue;
   Result.Domain     := FDomain;
   Result.Path       := FPath;
-  Result.HasExpires := FHasExpires;
-  Result.Expires    := FExpires;
+  Result.HasExpires := FHasExpires or FHasMaxAge;
+  if FHasMaxAge then
+    Result.Expires  := MaxAgeToExpires(FMaxAge)
+  else
+    Result.Expires  := FExpires;
   Result.Secure     := FSecure;
   Result.HttpOnly   := FHttpOnly;
   Result.SameSite   := FSameSite;
