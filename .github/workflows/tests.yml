@@ -33,6 +33,9 @@ jobs:
     - name: Run FPC router lifetime regression
       run: sh tests/fpc-router-lifetime/run-router-lifetime-test.sh
 
+    - name: Run FPC route middleware stop regression (Tree and Radix)
+      run: sh tests/fpc-route-middleware-stop/run-route-middleware-stop-test.sh
+
     - name: Run FPC HTTPApplication graceful shutdown regression
       run: sh tests/fpc-graceful-shutdown/run-graceful-shutdown-test.sh
 

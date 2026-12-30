@@ -35,6 +35,9 @@ type
     procedure TestMultipleMiddlewaresInRouterTree;
     [Test]
     procedure TestMiddlewareExceptionFreeAbort;
+    [TestCase('Tree', '0')]
+    [TestCase('Radix', '1')]
+    procedure TestRouteMiddlewareWithoutNextStopsChain(const ARouter: Integer);
     {$IF DEFINED(FPC)}
     [Test]
     procedure TestFPCLegacyCallbackAssignment;
@@ -207,6 +210,50 @@ begin
   Assert.AreEqual('Database connection error', LErrorMessage);
   Assert.IsFalse(LRouteExecuted, 'A rota não deve executar após a exceção');
   Assert.AreEqual(Integer(THTTPStatus.InternalServerError), FResponse.Status);
+end;
+
+procedure TTestHorseCoreMiddleware.TestRouteMiddlewareWithoutNextStopsChain(const ARouter: Integer);
+var
+  LRouter: IHorseRouter;
+  LCallback: THorseCallback;
+  LSecondExecuted: Boolean;
+  LRouteExecuted: Boolean;
+begin
+  if ARouter = 1 then
+    LRouter := THorseRadixRouter.Create
+  else
+    LRouter := THorseRouterTree.Create;
+  LSecondExecuted := False;
+  LRouteExecuted := False;
+
+  // Middleware de rota que responde e retorna sem chamar Next
+  LCallback := procedure(Req: THorseRequest; Res: THorseResponse; Next: TNextProc)
+    begin
+      Res.Status(THTTPStatus.Unauthorized).Send('denied');
+    end;
+  LRouter.RegisterRouteMiddleware(mtGet, '/test', LCallback);
+
+  LCallback := procedure(Req: THorseRequest; Res: THorseResponse; Next: TNextProc)
+    begin
+      LSecondExecuted := True;
+      Next();
+    end;
+  LRouter.RegisterRouteMiddleware(mtGet, '/test', LCallback);
+
+  LCallback := procedure(Req: THorseRequest; Res: THorseResponse; Next: TNextProc)
+    begin
+      LRouteExecuted := True;
+      Res.Send('handler');
+    end;
+  LRouter.RegisterRoute(mtGet, '/test', LCallback);
+
+  FRequest.Populate('GET', mtGet, '/test', '', '');
+  Assert.IsTrue(LRouter.Execute(FRequest, FResponse));
+
+  Assert.IsFalse(LSecondExecuted, 'O middleware seguinte não deve executar');
+  Assert.IsFalse(LRouteExecuted, 'O handler não deve executar');
+  Assert.AreEqual(Integer(THTTPStatus.Unauthorized), FResponse.Status);
+  Assert.AreEqual('denied', FResponse.BodyText);
 end;
 
 procedure TTestHorseCoreMiddleware.TestMultipleMiddlewaresInRouterTree;

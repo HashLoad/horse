@@ -101,7 +101,6 @@ begin
   begin
     THorseCallbackProc(LCallback.Items[LNextCaller.FIndexCallback])(LNextCaller.FRequest, LNextCaller.FResponse, LNextCaller.Next);
   end;
-  LNextCaller.Next;
 end;
 {$ENDIF}
 
@@ -227,7 +226,6 @@ begin
               {$ELSE}
               LCallback[FIndexCallback](FRequest, FResponse, Next);
               {$ENDIF}
-              Next;
             end);
           {$ENDIF}
         end
@@ -239,7 +237,6 @@ begin
           {$ELSE}
           LCallback[FIndexCallback](FRequest, FResponse, Next);
           {$ENDIF}
-          Next;
         end;
       end;
     end
