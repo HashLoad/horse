@@ -195,6 +195,9 @@ begin
   CheckFraming('Transfer-Encoding: gzip only',
     'POST /x HTTP/1.1' + CRLF + 'Transfer-Encoding: gzip' + CRLF + CRLF,
     0, False, False);
+  CheckFraming('Transfer-Encoding: chunked with Content-Length',
+    'POST /x HTTP/1.1' + CRLF + 'Transfer-Encoding: chunked' + CRLF + 'Content-Length: 5' + CRLF + CRLF,
+    0, False, True);
 end;
 
 procedure TestIncompleteHeaders;
