@@ -201,8 +201,8 @@ since it goes through the header map).
 
 **Provider notes:**
 - **CrossSocket** and **mORMot** emit every attribute, one `Set-Cookie` line per cookie.
-- **Indy (Delphi)** maps onto `TWebResponse.Cookies`: `Max-Age` is not representable
-  there (use `.Expires()` on Indy); `HttpOnly` needs Delphi 10.1+, `SameSite` Delphi 10.4+.
+- **Indy (Delphi)** maps onto `TWebResponse.Cookies`: `Max-Age` is sent as
+  the equivalent `Expires` date; `HttpOnly` needs Delphi 10.1+, `SameSite` Delphi 10.4+.
 
 **File download:**
 ```delphi
@@ -287,7 +287,7 @@ THorse.Get('/data/heavy',
 ## Best Practices with Large Payloads (Upload/Download)
 
 *   **Avoid loading entire files into String or MemoryStream**: Always use a `TFileStream` to read from or write to disk directly, passing the stream reference to `Res.SendFile` or `Res.Download`. Horse will stream the file in small chunks (usually 8KB), keeping the server's memory consumption flat.
-*   **Request body size limits**: On Indy (default provider), you can configure max content length or timeouts directly in the underlying server instance (`THorse.RawWebserver`).
+*   **Request body size limits**: On Indy (default provider), you can configure max content length or timeouts directly in the underlying server instance (`THorse.RawWebserver`). On Epoll and IOCP, set `THorse.MaxBodySize` (bytes) before `Listen`; larger bodies close the connection. `0` keeps the provider default (16 MB on IOCP, no limit on Epoll). On IOCP the limit covers bodies with `Content-Length`.
 
 ---
 
